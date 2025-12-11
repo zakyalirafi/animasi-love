@@ -1,0 +1,507 @@
+<!doctype html>
+<html>
+
+<head>
+  <meta charset="utf-8">
+  <title>Word Love Code — Fixed</title>
+  <meta name="language" content="zh-CN">
+  <meta name="github" content="https://github.com/sun0225SUN/Awesome-Love-Code">
+  <meta name="describe" content="收集不易，您的star是我坚持的动力，同时也欢迎各位PR哦! ">
+  <link rel="icon" type="image/x-icon" href="https://cdn.jsdelivr.net/gh/sun0225SUN/photos/img/20210715233345.png">
+
+  <style>
+    html,
+    body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+
+    canvas {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+    }
+
+    .namebox {
+      color: #ff5ba5;
+      position: absolute;
+      z-index: 9999;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      transition: 1s;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .namebox h1 {
+      margin: 0 auto;
+      font-family: 'Comic Sans MS', cursive, sans-serif;
+    }
+
+    .overlay { display:none; }
+  </style>
+
+</head>
+
+<body>
+  <canvas id="canvas-matrix" style="z-index:8888"></canvas>
+  <canvas class="canvas" id="shape-canvas" style="z-index:8889"></canvas>
+  <canvas id="pinkboard" style="z-index:8888"></canvas>
+
+  <div class="namebox" id="namebox" style="opacity:0;">
+    <h1>jekszz❤️</h1>
+  </div>
+
+  <script>
+    var S = {
+      init: function () {
+        var action = window.location.href,
+          i = action.indexOf('?a=');
+
+        S.Drawing.init('#shape-canvas');
+        document.body.classList.add('body--ready');
+
+        if (i !== -1) {
+          S.UI.simulate(decodeURI(action).substring(i + 3));
+        } else {
+          S.UI.simulate("|#countdown 3||You|Are|My|Love||#rectangle|");
+        }
+
+        S.Drawing.loop(function () {
+          S.Shape.render();
+        });
+      }
+    };
+
+    S.Drawing = (function () {
+      var canvas, context, renderFn;
+      var requestFrame = window.requestAnimationFrame ||
+        window.webkitRequestAnimationFrame ||
+        window.mozRequestAnimationFrame ||
+        window.oRequestAnimationFrame ||
+        window.msRequestAnimationFrame ||
+        function (callback) { window.setTimeout(callback, 1000 / 60); };
+
+      return {
+        init: function (el) {
+          canvas = document.querySelector(el);
+          context = canvas.getContext('2d');
+          this.adjustCanvas();
+
+          window.addEventListener('resize', function () {
+            S.Drawing.adjustCanvas();
+          });
+        },
+
+        loop: function (fn) {
+          renderFn = renderFn || fn;
+          this.clearFrame();
+          renderFn();
+          requestFrame.call(window, this.loop.bind(this, fn));
+        },
+
+        adjustCanvas: function () {
+          canvas.width = window.innerWidth * (window.devicePixelRatio || 1);
+          canvas.height = window.innerHeight * (window.devicePixelRatio || 1);
+          canvas.style.width = window.innerWidth + 'px';
+          canvas.style.height = window.innerHeight + 'px';
+          context.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
+        },
+
+        clearFrame: function () {
+          context.clearRect(0, 0, canvas.width, canvas.height);
+        },
+
+        getArea: function () {
+          return { w: canvas.width / (window.devicePixelRatio || 1), h: canvas.height / (window.devicePixelRatio || 1) };
+        },
+
+        drawCircle: function (p, c) {
+          context.fillStyle = c.render();
+          context.beginPath();
+          context.arc(p.x, p.y, p.z, 0, 2 * Math.PI, true);
+          context.closePath();
+          context.fill();
+        }
+      }
+    }());
+
+    S.UI = (function () {
+      var canvas = document.querySelector('.canvas'),
+        interval,
+        isTouch = false,
+        currentAction,
+        firstAction = true,
+        sequence = [],
+        cmd = '#',
+        maxShapeSize = 30;
+
+      function formatTime(date) {
+        var h = date.getHours(),
+          m = date.getMinutes();
+        m = m < 10 ? '0' + m : m;
+        return h + ':' + m;
+      }
+
+      function getValue(value) { return value && value.split(' ')[1]; }
+      function getAction(value) { value = value && value.split(' ')[0]; return value && value[0] === cmd && value.substring(1); }
+
+      function timedAction(fn, delay, max, reverse) {
+        clearInterval(interval);
+        currentAction = reverse ? max : 1;
+        fn(currentAction);
+
+        if (!max || (!reverse && currentAction < max) || (reverse && currentAction > 0)) {
+          interval = setInterval(function () {
+            currentAction = reverse ? currentAction - 1 : currentAction + 1;
+            fn(currentAction);
+            if ((!reverse && max && currentAction === max) || (reverse && currentAction === 0)) {
+              clearInterval(interval);
+            }
+          }, delay);
+        }
+      }
+
+      function performAction(value) {
+        var action, val, current;
+        sequence = typeof (value) === 'object' ? value : sequence.concat(value.split('|'));
+
+        timedAction(function (index) {
+          current = sequence.shift();
+          action = getAction(current);
+          val = getValue(current);
+
+          switch (action) {
+            case 'countdown':
+              val = parseInt(val) || 10;
+              val = val > 0 ? val : 10;
+
+              timedAction(function (index) {
+                if (index === 0) {
+                  if (sequence.length === 0) {
+                    S.Shape.switchShape(S.ShapeBuilder.letter(''));
+                  } else {
+                    performAction(sequence);
+                  }
+                } else {
+                  S.Shape.switchShape(S.ShapeBuilder.letter(index), true);
+                }
+              }, 1000, val, true);
+              break;
+
+            case 'rectangle':
+              val = val && val.split('x');
+              val = (val && val.length === 2) ? val : [maxShapeSize, Math.floor(maxShapeSize / 2)];
+              S.Shape.switchShape(S.ShapeBuilder.rectangle(Math.min(maxShapeSize, parseInt(val[0])), Math.min(maxShapeSize, parseInt(val[1]))));
+              break;
+
+            case 'circle':
+              val = parseInt(val) || maxShapeSize;
+              val = Math.min(val, maxShapeSize);
+              S.Shape.switchShape(S.ShapeBuilder.circle(val));
+              break;
+
+            case 'time':
+              var t = formatTime(new Date());
+              if (sequence.length > 0) {
+                S.Shape.switchShape(S.ShapeBuilder.letter(t));
+              } else {
+                timedAction(function () {
+                  t = formatTime(new Date());
+                  S.Shape.switchShape(S.ShapeBuilder.letter(t));
+                }, 1000);
+              }
+              break;
+
+            default:
+              S.Shape.switchShape(S.ShapeBuilder.letter(current[0] === cmd ? 'What?' : current));
+          }
+        }, 2000, sequence.length);
+      }
+
+      function init() {
+        document.body.addEventListener('keydown', function (e) {
+          // space/enter can be used; but original UI input was not present so we keep default behaviour
+          if (e.keyCode === 13) {
+            firstAction = false;
+            performAction('|You|Are|My|Love|');
+          }
+        });
+        isTouch && document.body.classList.add('touch');
+      }
+
+      init();
+
+      return { simulate: function (action) { performAction(action); } };
+    }());
+
+    S.UI.Tabs = (function () { /* minimal tabs behaviour kept */
+      var triggers = document.querySelectorAll('.tabs-label'), panels = document.querySelectorAll('.tabs-panel');
+      function activate(i) {
+        if (triggers[i]) triggers[i].classList.add('tabs-label--active');
+        if (panels[i]) panels[i].classList.add('tabs-panel--active');
+      }
+      function init() { activate(0); }
+      init();
+    }());
+
+    S.Point = function (args) { this.x = args.x; this.y = args.y; this.z = args.z; this.a = args.a; this.h = args.h; };
+
+    S.Color = function (r, g, b, a) { this.r = r; this.g = g; this.b = b; this.a = a; };
+    S.Color.prototype = { render: function () { return 'rgba(' + this.r + ',' + this.g + ',' + this.b + ',' + this.a + ')'; } };
+
+    S.Dot = function (x, y) {
+      this.p = new S.Point({ x: x, y: y, z: 5, a: 1, h: 0 });
+      this.e = 0.07; this.s = true;
+      this.c = new S.Color(255, 255, 255, this.p.a);
+      this.t = this.clone(); this.q = [];
+    };
+
+    S.Dot.prototype = {
+      clone: function () { return new S.Point({ x: this.p.x, y: this.p.y, z: this.p.z, a: this.p.a, h: this.p.h }); },
+
+      _draw: function () { this.c.a = this.p.a; S.Drawing.drawCircle(this.p, this.c); },
+
+      _moveTowards: function (n) {
+        var details = this.distanceTo(n, true), dx = details[0], dy = details[1], d = details[2], e = this.e * d;
+        if (this.p.h === -1) { this.p.x = n.x; this.p.y = n.y; return true; }
+        if (d > 1) {
+          this.p.x -= ((dx / d) * e);
+          this.p.y -= ((dy / d) * e);
+        } else {
+          if (this.p.h > 0) { this.p.h--; } else { return true; }
+        }
+        return false;
+      },
+
+      _update: function () {
+        if (this._moveTowards(this.t)) {
+          var p = this.q.shift();
+          if (p) {
+            this.t.x = p.x || this.p.x; this.t.y = p.y || this.p.y; this.t.z = p.z || this.p.z; this.t.a = p.a || this.p.a; this.p.h = p.h || 0;
+          } else {
+            if (this.s) { this.p.x -= Math.sin(Math.random() * Math.PI); this.p.y -= Math.sin(Math.random() * Math.PI); }
+            else { this.move(new S.Point({ x: this.p.x + (Math.random() * 50) - 25, y: this.p.y + (Math.random() * 50) - 25 })); }
+          }
+        }
+
+        var d = this.p.a - this.t.a; this.p.a = Math.max(0.1, this.p.a - (d * 0.05));
+        d = this.p.z - this.t.z; this.p.z = Math.max(1, this.p.z - (d * 0.05));
+      },
+
+      distanceTo: function (n, details) { var dx = this.p.x - n.x, dy = this.p.y - n.y, d = Math.sqrt(dx * dx + dy * dy); return details ? [dx, dy, d] : d; },
+
+      move: function (p, avoidStatic) { if (!avoidStatic || (avoidStatic && this.distanceTo(p) > 1)) { this.q.push(p); } },
+
+      render: function () { this._update(); this._draw(); }
+    };
+
+    S.ShapeBuilder = (function () {
+      var gap = 13, shapeCanvas = document.createElement('canvas'), shapeContext = shapeCanvas.getContext('2d'),
+        fontSize = 500, fontFamily = 'Avenir, Helvetica Neue, Helvetica, Arial, sans-serif';
+
+      function fit() { shapeCanvas.width = Math.floor(window.innerWidth / gap) * gap; shapeCanvas.height = Math.floor(window.innerHeight / gap) * gap; shapeContext.fillStyle = 'red'; shapeContext.textBaseline = 'middle'; shapeContext.textAlign = 'center'; }
+
+      function processCanvas() {
+        var pixels = shapeContext.getImageData(0, 0, shapeCanvas.width, shapeCanvas.height).data;
+        var dots = [], x = 0, y = 0, fx = shapeCanvas.width, fy = shapeCanvas.height, w = 0, h = 0;
+        for (var p = 0; p < pixels.length; p += (4 * gap)) {
+          if (pixels[p + 3] > 0) {
+            dots.push(new S.Point({ x: x, y: y }));
+            w = x > w ? x : w; h = y > h ? y : h; fx = x < fx ? x : fx; fy = y < fy ? y : fy;
+          }
+          x += gap;
+          if (x >= shapeCanvas.width) { x = 0; y += gap; p += gap * 4 * shapeCanvas.width; }
+        }
+        return { dots: dots, w: w + fx, h: h + fy };
+      }
+
+      function setFontSize(s) { shapeContext.font = 'bold ' + s + 'px ' + fontFamily; }
+      function isNumber(n) { return !isNaN(parseFloat(n)) && isFinite(n); }
+      function init() { fit(); window.addEventListener('resize', fit); }
+      init();
+
+      return {
+        imageFile: function (url, callback) {
+          var image = new Image(), a = S.Drawing.getArea();
+          image.onload = function () { shapeContext.clearRect(0, 0, shapeCanvas.width, shapeCanvas.height); shapeContext.drawImage(this, 0, 0, a.h * 0.6, a.h * 0.6); callback(processCanvas()); };
+          image.onerror = function () { callback(S.ShapeBuilder.letter('What?')); }
+          image.src = url;
+        },
+
+        circle: function (d) { var r = Math.max(0, d) / 2; shapeContext.clearRect(0, 0, shapeCanvas.width, shapeCanvas.height); shapeContext.beginPath(); shapeContext.arc(r * gap, r * gap, r * gap, 0, 2 * Math.PI, false); shapeContext.fill(); shapeContext.closePath(); return processCanvas(); },
+
+        letter: function (l) {
+          var s = 0; setFontSize(fontSize);
+          s = Math.min(fontSize, (shapeCanvas.width / shapeContext.measureText(l).width) * 0.8 * fontSize, (shapeCanvas.height / fontSize) * (isNumber(l) ? 1 : 0.45) * fontSize);
+          setFontSize(s);
+          shapeContext.clearRect(0, 0, shapeCanvas.width, shapeCanvas.height);
+          shapeContext.fillText(l, shapeCanvas.width / 2, shapeCanvas.height / 2);
+          return processCanvas();
+        },
+
+        rectangle: function (w, h) {
+          // reveal the namebox
+          var elements = document.getElementsByClassName('namebox');
+          for (var i = 0; i < elements.length; i++) elements[i].style.opacity = 1;
+
+          // start the heart animation on pinkboard (de-duplicate if already running)
+          startHeartAnimation();
+
+          // create a rounded rectangle-like area as particles
+          shapeContext.clearRect(0, 0, shapeCanvas.width, shapeCanvas.height);
+          shapeContext.fillRect(shapeCanvas.width / 4, shapeCanvas.height / 4, Math.min(w * 10, shapeCanvas.width / 1.5), Math.min(h * 10, shapeCanvas.height / 1.5));
+          return processCanvas();
+        }
+      };
+    }());
+
+    S.Shape = (function () {
+      var dots = [], width = 0, height = 0, cx = 0, cy = 0;
+      function compensate() { var a = S.Drawing.getArea(); cx = a.w / 2 - width / 2; cy = a.h / 2 - height / 2; }
+
+      return {
+        shuffleIdle: function () { var a = S.Drawing.getArea(); for (var d = 0; d < dots.length; d++) { if (!dots[d].s) { dots[d].move({ x: Math.random() * a.w, y: Math.random() * a.h }); } } },
+
+        switchShape: function (n, fast) {
+          var size, a = S.Drawing.getArea(); width = n.w; height = n.h; compensate();
+
+          if (n.dots.length > dots.length) { size = n.dots.length - dots.length; for (var d = 1; d <= size; d++) dots.push(new S.Dot(a.w / 2, a.h / 2)); }
+
+          var d = 0, i = 0;
+          while (n.dots.length > 0) {
+            i = Math.floor(Math.random() * n.dots.length);
+            dots[d].e = fast ? 0.25 : (dots[d].s ? 0.14 : 0.11);
+            if (dots[d].s) {
+              dots[d].move(new S.Point({ z: Math.random() * 20 + 10, a: Math.random(), h: 18 }));
+            } else {
+              dots[d].move(new S.Point({ z: Math.random() * 5 + 5, h: fast ? 18 : 30 }));
+            }
+
+            dots[d].s = true;
+            dots[d].move(new S.Point({ x: n.dots[i].x + cx, y: n.dots[i].y + cy, a: 1, z: 5, h: 0 }));
+            n.dots = n.dots.slice(0, i).concat(n.dots.slice(i + 1));
+            d++;
+          }
+
+          for (var i = d; i < dots.length; i++) {
+            if (dots[i].s) {
+              dots[i].move(new S.Point({ z: Math.random() * 20 + 10, a: Math.random(), h: 20 }));
+              dots[i].s = false; dots[i].e = 0.04;
+              dots[i].move(new S.Point({ x: Math.random() * a.w, y: Math.random() * a.h, a: 0.3, z: Math.random() * 4, h: 0 }));
+            }
+          }
+        },
+
+        render: function () { for (var d = 0; d < dots.length; d++) dots[d].render(); }
+      }
+    }());
+
+    // Start everything
+    S.init();
+
+    /* ===== Matrix rain (fixed) ===== */
+    (function () {
+      var canvas = document.getElementById('canvas-matrix');
+      var ctx = canvas.getContext('2d');
+      var pixelRatio = window.devicePixelRatio || 1;
+
+      function resize() {
+        canvas.width = window.innerWidth * pixelRatio;
+        canvas.height = window.innerHeight * pixelRatio;
+        canvas.style.width = window.innerWidth + 'px';
+        canvas.style.height = window.innerHeight + 'px';
+        ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+        fontSize = Math.max(10, Math.floor(window.innerWidth / 120));
+        ctx.font = fontSize + 'px monospace';
+        columns = Math.floor(canvas.width / pixelRatio / fontSize);
+        drops = [];
+        for (var i = 0; i < columns; i++) drops[i] = 1;
+      }
+
+      var letters = 'I LOVE UI LOVE UI LOVE UI LOVE UI LOVE U ❤';
+      letters = letters.split('');
+      var fontSize = 10, columns = 0, drops = [];
+
+      window.addEventListener('resize', resize);
+      resize();
+
+      function draw() {
+        ctx.fillStyle = 'rgba(0,0,0,0.12)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        for (var i = 0; i < drops.length; i++) {
+          var text = letters[Math.floor(Math.random() * letters.length)];
+          ctx.fillStyle = '#ff5ba5';
+          ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+          drops[i]++;
+          if (drops[i] * fontSize > canvas.height / pixelRatio && Math.random() > .975) drops[i] = 0;
+        }
+      }
+
+      setInterval(draw, 33);
+    })();
+
+    /* ===== heart particle system (moved into startHeartAnimation) ===== */
+    var heartAnimationStarted = false;
+    function startHeartAnimation() {
+      if (heartAnimationStarted) return;
+      heartAnimationStarted = true;
+
+      var canvas = document.getElementById('pinkboard');
+      var context = canvas.getContext('2d');
+      var settings = { particles: { length: 500, duration: 2, velocity: 100, effect: -0.75, size: 30 } };
+
+      // resize helper
+      function onResize() { canvas.width = canvas.clientWidth * (window.devicePixelRatio || 1); canvas.height = canvas.clientHeight * (window.devicePixelRatio || 1); context.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0); }
+      window.addEventListener('resize', onResize); onResize();
+
+      // Point, Particle, ParticlePool (kept as before but scoped)
+      function Point(x, y) { this.x = x || 0; this.y = y || 0; }
+      Point.prototype.clone = function () { return new Point(this.x, this.y); };
+      Point.prototype.length = function (length) { if (typeof length === 'undefined') return Math.sqrt(this.x * this.x + this.y * this.y); this.normalize(); this.x *= length; this.y *= length; return this; };
+      Point.prototype.normalize = function () { var length = Math.sqrt(this.x * this.x + this.y * this.y) || 1; this.x /= length; this.y /= length; return this; };
+
+      function Particle() { this.position = new Point(); this.velocity = new Point(); this.acceleration = new Point(); this.age = 0; }
+      Particle.prototype.initialize = function (x, y, dx, dy) { this.position.x = x; this.position.y = y; this.velocity.x = dx; this.velocity.y = dy; this.acceleration.x = dx * settings.particles.effect; this.acceleration.y = dy * settings.particles.effect; this.age = 0; };
+      Particle.prototype.update = function (deltaTime) { this.position.x += this.velocity.x * deltaTime; this.position.y += this.velocity.y * deltaTime; this.velocity.x += this.acceleration.x * deltaTime; this.velocity.y += this.acceleration.y * deltaTime; this.age += deltaTime; };
+      Particle.prototype.draw = function (context, image) { function ease(t) { return (--t) * t * t + 1; } var size = image.width * ease(this.age / settings.particles.duration); context.globalAlpha = Math.max(0, 1 - this.age / settings.particles.duration); context.drawImage(image, this.position.x - size / 2, this.position.y - size / 2, size, size); };
+
+      function ParticlePool(length) { var particles = new Array(length); for (var i = 0; i < particles.length; i++) particles[i] = new Particle(); this.particles = particles; this.firstActive = 0; this.firstFree = 0; this.duration = settings.particles.duration; }
+      ParticlePool.prototype.add = function (x, y, dx, dy) { this.particles[this.firstFree].initialize(x, y, dx, dy); this.firstFree++; if (this.firstFree == this.particles.length) this.firstFree = 0; if (this.firstActive == this.firstFree) this.firstActive++; if (this.firstActive == this.particles.length) this.firstActive = 0; };
+      ParticlePool.prototype.update = function (deltaTime) { var i; if (this.firstActive < this.firstFree) { for (i = this.firstActive; i < this.firstFree; i++) this.particles[i].update(deltaTime); }
+        if (this.firstFree < this.firstActive) { for (i = this.firstActive; i < this.particles.length; i++) this.particles[i].update(deltaTime); for (i = 0; i < this.firstFree; i++) this.particles[i].update(deltaTime); }
+        while (this.particles[this.firstActive].age >= this.duration && this.firstActive != this.firstFree) { this.firstActive++; if (this.firstActive == this.particles.length) this.firstActive = 0; } };
+      ParticlePool.prototype.draw = function (context, image) { var i; if (this.firstActive < this.firstFree) { for (i = this.firstActive; i < this.firstFree; i++) this.particles[i].draw(context, image); } if (this.firstFree < this.firstActive) { for (i = this.firstActive; i < this.particles.length; i++) this.particles[i].draw(context, image); for (i = 0; i < this.firstFree; i++) this.particles[i].draw(context, image); } };
+
+      (function (canvas) {
+        var particles = new ParticlePool(settings.particles.length), particleRate = settings.particles.length / settings.particles.duration, time;
+        function pointOnHeart(t) { return new Point(160 * Math.pow(Math.sin(t), 3), 130 * Math.cos(t) - 50 * Math.cos(2 * t) - 20 * Math.cos(3 * t) - 10 * Math.cos(4 * t) + 25); }
+
+        var image = (function () { var cvs = document.createElement('canvas'), ctx = cvs.getContext('2d'); cvs.width = settings.particles.size; cvs.height = settings.particles.size; function to(t) { var point = pointOnHeart(t); point.x = settings.particles.size / 2 + point.x * settings.particles.size / 350; point.y = settings.particles.size / 2 - point.y * settings.particles.size / 350; return point; } ctx.beginPath(); var t = -Math.PI; var point = to(t); ctx.moveTo(point.x, point.y); while (t < Math.PI) { t += 0.01; point = to(t); ctx.lineTo(point.x, point.y); } ctx.closePath(); ctx.fillStyle = '#ff30c5'; ctx.fill(); var image = new Image(); image.src = cvs.toDataURL(); return image; })();
+
+        function render() {
+          requestAnimationFrame(render);
+          var newTime = new Date().getTime() / 1000, deltaTime = newTime - (time || newTime); time = newTime;
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          var amount = particleRate * deltaTime;
+          for (var i = 0; i < amount; i++) {
+            var pos = pointOnHeart(Math.PI - 2 * Math.PI * Math.random());
+            var dir = pos.clone().length(settings.particles.velocity);
+            particles.add(canvas.width / (window.devicePixelRatio || 1) / 2 + pos.x, canvas.height / (window.devicePixelRatio || 1) / 2 - pos.y, dir.x, -dir.y);
+          }
+          particles.update(deltaTime);
+          particles.draw(context, image);
+        }
+
+        setTimeout(function () { render(); }, 10);
+      })(canvas);
+    }
+  </script>
+</body>
+
+</html>
